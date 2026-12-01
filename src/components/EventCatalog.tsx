@@ -116,7 +116,8 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
   const [filterOnlyVideos, setFilterOnlyVideos] = useState<boolean>(false);
   const [cardMediaMode, setCardMediaMode] = useState<Record<string, 'video' | 'poster'>>({});
   const [playingDirectVideoIds, setPlayingDirectVideoIds] = useState<Set<string>>(() => new Set());
-  const [visibleLimit, setVisibleLimit] = useState<number>(200);
+  const PAGE_SIZE = 20;
+  const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
 
   // Carrega categorias cadastradas na tabela SQLite
   useEffect(() => {
@@ -474,7 +475,7 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
   // Eventos selecionados por categoria, estado e data do evento >= data informada com campo liberado = "S"
   // No índice será: categoria, estado, data do evento
   // DEDUPLICAÇÃO ESTRITA: nunca exibir eventos repetidos na tela de consulta
-  const filteredEvents = useMemo(() => {
+  const allFilteredEvents = useMemo(() => {
     // Quando há resposta oficial do servidor (/api/events), usa exatamente a lista retornada pelo servidor
     // para garantir que celular e computador exibam rigorosamente os mesmos registros.
     if (dbEvents !== null) {
@@ -483,7 +484,7 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
         if (appliedFilters.onlyVideos && !getEventVideoUrl(event)) return false;
         return true;
       });
-      return serverList.slice(0, visibleLimit);
+      return serverList;
     }
 
     const rawList = events.filter((event) => {
@@ -671,9 +672,14 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
       return (a.id || '').localeCompare(b.id || '');
     });
 
-    // 5. Limite de exibição conforme paginação/carregamento (a partir de 20 registros)
-    return sorted.slice(0, visibleLimit);
-  }, [events, dbEvents, appliedFilters, estadosList, hasExecutedSelection, todayStr, coords, userCoords, userOriginCity, getDistanceKmTo, filterOnlyVideos, visibleLimit]);
+    return sorted;
+  }, [events, dbEvents, appliedFilters, estadosList, hasExecutedSelection, todayStr, coords, userCoords, userOriginCity, getDistanceKmTo, filterOnlyVideos]);
+
+  const filteredEvents = useMemo(() => {
+    return allFilteredEvents.slice(0, visibleLimit);
+  }, [allFilteredEvents, visibleLimit]);
+
+  const hasMoreEvents = allFilteredEvents.length > visibleLimit;
 
 
 
@@ -718,10 +724,12 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
     const queryToUse = overrideFilters?.query !== undefined ? overrideFilters.query : searchQuery;
     const proximityToUse = overrideFilters?.sortByProximity !== undefined ? overrideFilters.sortByProximity : sortByProximity;
     const onlyVideosToUse = overrideFilters?.onlyVideos !== undefined ? overrideFilters.onlyVideos : filterOnlyVideos;
-    const limitToUse = overrideFilters?.limit !== undefined ? overrideFilters.limit : (overrideFilters?.category !== undefined || overrideFilters?.query !== undefined ? 200 : visibleLimit);
-    if (overrideFilters?.category !== undefined || overrideFilters?.query !== undefined) {
-      setVisibleLimit(200);
+    const isLoadingMore = overrideFilters?.limit !== undefined && overrideFilters.limit > PAGE_SIZE;
+    const targetVisible = overrideFilters?.limit !== undefined ? overrideFilters.limit : PAGE_SIZE;
+    if (!isLoadingMore) {
+      setVisibleLimit(targetVisible);
     }
+    const fetchLimit = onlyVideosToUse ? Math.max(targetVisible + 80, 120) : targetVisible + 5;
 
     // Cidade: se for "Todos" ou não informada, consulta em todas as cidades com ordenação por proximidade
     setCityError(false);
@@ -763,7 +771,7 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
         params.set('date', effectiveDate);
       }
       params.set('liberado', 'S');
-      params.set('limit', String(limitToUse)); // Limitar conforme quantidade solicitada
+      params.set('limit', String(fetchLimit)); // Busca N+1 para saber com precisão se existem mais eventos
 
       if (proximityToUse) {
         params.set('mais_proximos', 'true');
@@ -883,11 +891,15 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
             return (a.id || '').localeCompare(b.id || '');
           });
 
-          // Mantém todos os registros retornados pelo servidor dentro do limite da consulta
-          const limitedData = dedupedData.slice(0, limitToUse || 200);
+          // Mantém os registros retornados (incluindo o +1 de checagem de próxima página)
+          const relevantData = onlyVideosToUse
+            ? dedupedData.filter((ev) => Boolean(getEventVideoUrl(ev)))
+            : dedupedData;
+          const limitedData = relevantData.slice(0, targetVisible + 1);
           setDbEvents(limitedData);
+          setVisibleLimit(targetVisible);
           setHasExecutedSelection(true);
-          const count = limitedData.length;
+          const count = Math.min(limitedData.length, targetVisible);
 
           setSelectionNotice(
             fallbackToAllCitiesNotice
@@ -903,6 +915,7 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
       console.warn('Erro ao consultar /api/events no backend SQLite:', err);
       // Fallback local se a API apresentar instabilidade
       setDbEvents(null);
+      setVisibleLimit(targetVisible);
       setHasExecutedSelection(true);
       setSelectionNotice('Consulta realizada na base de eventos.');
     } finally {
@@ -1527,36 +1540,59 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
           })}
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 mt-8 mb-4 px-1">
-          {filteredEvents.length >= visibleLimit && (
+        {hasMoreEvents ? (
+          <div className="mt-8 mb-4 px-1">
+            <div className="max-w-lg mx-auto rounded-2xl bg-slate-900/90 border border-amber-500/35 p-4 sm:p-5 text-center shadow-lg">
+              <p className="text-sm sm:text-base font-bold text-white mb-1">
+                Quer continuar vendo mais eventos?
+              </p>
+              <p className="text-xs text-slate-400 mb-4">
+                Exibindo {filteredEvents.length} eventos até agora.
+              </p>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+                <button
+                  id="btn-carregar-mais-eventos"
+                  type="button"
+                  disabled={isSearchingDb}
+                  onClick={() => {
+                    const next = visibleLimit + PAGE_SIZE;
+                    handleSelectEvents({ limit: next });
+                  }}
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors cursor-pointer active:scale-[0.98] disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isSearchingDb ? 'animate-spin' : ''}`} />
+                  <span>{isSearchingDb ? 'Carregando...' : `Sim, mostrar mais ${PAGE_SIZE}`}</span>
+                </button>
+                <button
+                  id="btn-consulta-parar-voltar"
+                  type="button"
+                  onClick={() => {
+                    onNavigate('home');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition-colors cursor-pointer active:scale-[0.98]"
+                >
+                  <span>Não, voltar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center mt-8 mb-4 px-1">
             <button
-              id="btn-carregar-mais-eventos"
+              id="btn-consulta-voltar-menu"
               type="button"
-              disabled={isSearchingDb}
               onClick={() => {
-                const next = visibleLimit + 100;
-                setVisibleLimit(next);
-                handleSelectEvents({ limit: next });
+                onNavigate('home');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-400/60 text-white font-bold text-sm transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-8 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors cursor-pointer active:scale-[0.98]"
             >
-              <RefreshCw className={`w-4 h-4 ${isSearchingDb ? 'animate-spin' : ''}`} />
-              <span>{isSearchingDb ? 'Carregando eventos...' : 'Carregar Mais Eventos'}</span>
+              <ArrowLeft className="w-4 h-4" />
+              <span>Voltar</span>
             </button>
-          )}
-          <button
-            id="btn-consulta-voltar-menu"
-            type="button"
-            onClick={() => {
-              onNavigate('home');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors cursor-pointer active:scale-[0.98]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Voltar</span>
-          </button>
-        </div>
+          </div>
+        )}
       </>
     ) : isSearchingDb || (dbEvents === null && events.length === 0) ? (
         /* Loading State */
