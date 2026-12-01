@@ -32,6 +32,15 @@ import {
   fetchAllTicket360LiveEvents,
   hasValidTicket360Image,
 } from './server/ticket360Discover.ts';
+import {
+  parseClubeIngressoEventUrl,
+  isValidClubeIngressoImage,
+} from './server/clubeIngressoParser.ts';
+import {
+  fetchClubeIngressoCatalog,
+  filterClubeIngressoItems,
+  enrichClubeIngressoItems,
+} from './server/clubeIngressoDiscover.ts';
 
 import { type AuthRequest, optionalAuth, requireAuth } from './src/middleware/auth.ts';
 import { getOrCreateUser } from './src/db/users.ts';
@@ -2335,6 +2344,276 @@ app.post('/api/ticket360/discover-all', async (req, res) => {
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message || 'Erro ao importar eventos Ticket360' });
+  }
+});
+
+// ==================== IMPORTADOR CLUBE DO INGRESSO (COM FILTRO DE IMPORTAÇÃO) ====================
+
+async function buildIgnoredWordsMatcher(): Promise<(title?: string, description?: string, extra?: string) => boolean> {
+  try {
+    const rows = await getIgnoredWordsList();
+    const prepared = rows
+      .map((r) => {
+        const raw = String(r.palavra || '').trim().toLowerCase();
+        const norm = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        return { raw, norm };
+      })
+      .filter((w) => w.raw.length > 0);
+
+    if (prepared.length === 0) {
+      return () => false;
+    }
+
+    return (title?: string, description?: string, extra?: string) => {
+      const rawText = `${title || ''} ${description || ''} ${extra || ''}`.toLowerCase();
+      const normText = rawText.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      return prepared.some((w) => rawText.includes(w.raw) || (w.norm.length > 0 && normText.includes(w.norm)));
+    };
+  } catch {
+    return () => false;
+  }
+}
+
+app.post('/api/clube-ingresso/parse', async (req, res) => {
+  try {
+    const { url } = req.body || {};
+    if (!url || typeof url !== 'string') {
+      return res.status(400).json({ error: 'URL do evento do Clube do Ingresso é obrigatória.' });
+    }
+    const parsed = await parseClubeIngressoEventUrl(url);
+    if (!isValidClubeIngressoImage(parsed.imagemUrl)) {
+      return res.status(400).json({ error: 'Evento sem imagem válida no Clube do Ingresso.' });
+    }
+    if (await containsIgnoredWords(parsed.titulo, parsed.descricao || '', parsed.localNome || '')) {
+      return res.status(400).json({
+        error: 'Este evento foi bloqueado pelo Filtro de Importação (contém palavra-chave ignorada).',
+      });
+    }
+    res.json({ success: true, data: parsed });
+  } catch (error: any) {
+    const msg = error?.message || 'Falha ao buscar dados do evento no Clube do Ingresso';
+    const isClientErr = /obrigat[oó]ria|inv[aá]lida|permitidos|bloqueado/i.test(msg);
+    res.status(isClientErr ? 400 : 500).json({ error: msg });
+  }
+});
+
+app.get('/api/clube-ingresso/search', async (req, res) => {
+  try {
+    const { q, query, city, state, rhythm, limit, page, refresh } = req.query;
+    const hitsPerPage = Math.min(Math.max(limit ? parseInt(String(limit), 10) : 20, 1), 100);
+    const pageNum = Math.max(page ? parseInt(String(page), 10) : 0, 0);
+
+    const catalog = await fetchClubeIngressoCatalog(
+      state ? String(state) : 'SP',
+      refresh === 'true'
+    );
+    const matched = filterClubeIngressoItems(catalog, {
+      query: String(q || query || '').trim(),
+      city: city ? String(city) : undefined,
+      rhythm: rhythm ? String(rhythm) : undefined,
+    });
+
+    const isBlockedByFilter = await buildIgnoredWordsMatcher();
+    let blockedByFilterCount = 0;
+    const allowedEvents = [];
+    for (const ev of matched) {
+      if (!isValidClubeIngressoImage(ev.imageUrl)) continue;
+      if (isBlockedByFilter(ev.title, ev.description || '', ev.locationName || '')) {
+        blockedByFilterCount++;
+        continue;
+      }
+      allowedEvents.push(ev);
+    }
+
+    const total = allowedEvents.length;
+    const pages = Math.max(1, Math.ceil(total / hitsPerPage));
+    const start = pageNum * hitsPerPage;
+    const pageSlice = allowedEvents.slice(start, start + hitsPerPage);
+
+    const annotatedEvents = [];
+    for (const ev of pageSlice) {
+      const dup = await checkDuplicateEventStatusPg(ev.ticketUrl || '', ev.title);
+      annotatedEvents.push({ ...ev, ...dup });
+    }
+
+    res.json({
+      success: true,
+      total,
+      page: pageNum,
+      pages,
+      hitsPerPage,
+      blockedByFilterCount,
+      events: annotatedEvents,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message || 'Erro ao buscar eventos no Clube do Ingresso' });
+  }
+});
+
+app.post('/api/clube-ingresso/import-live-batch', async (req, res) => {
+  try {
+    const { events: items, defaultCategory } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Nenhum evento fornecido para importação.' });
+    }
+
+    const isBlockedByFilter = await buildIgnoredWordsMatcher();
+    let blockedCount = 0;
+    const preFiltered = items.filter((it) => {
+      if (!isValidClubeIngressoImage(it?.imageUrl)) return false;
+      if (isBlockedByFilter(it?.title, it?.description || '', it?.locationName || '')) {
+        blockedCount++;
+        return false;
+      }
+      return true;
+    });
+
+    const enriched = await enrichClubeIngressoItems(preFiltered.slice(0, 60), 40);
+    const postFiltered = enriched.filter((it) => {
+      if (!isValidClubeIngressoImage(it.imageUrl)) return false;
+      if (isBlockedByFilter(it.title, it.description || '', it.locationName || '')) {
+        blockedCount++;
+        return false;
+      }
+      return true;
+    });
+
+    const resUpsert = await upsertImportedEventsPg(postFiltered, {
+      origemOverride: 'clube_ingresso',
+      idPrefix: 'imp-cdi',
+      defaultCategory,
+    });
+
+    res.json({
+      success: true,
+      addedCount: resUpsert.addedCount,
+      skippedCount: resUpsert.skippedCount + (items.length - postFiltered.length),
+      blockedByFilterCount: blockedCount,
+      totalQuarantine: resUpsert.totalQuarantine,
+      items: resUpsert.insertedItems,
+      message:
+        resUpsert.addedCount > 0
+          ? `${resUpsert.addedCount} eventos do Clube do Ingresso importados para a Quarentena${blockedCount > 0 ? ` (${blockedCount} bloqueados pelo Filtro de Importação)` : ''}!`
+          : blockedCount > 0
+            ? `Nenhum evento importado (${blockedCount} bloqueado(s) pelo Filtro de Importação).`
+            : 'Nenhum evento novo importado (já existentes na quarentena ou no catálogo).',
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message || 'Erro ao importar lote do Clube do Ingresso' });
+  }
+});
+
+app.post('/api/clube-ingresso/import-all-query', async (req, res) => {
+  try {
+    const { query, city, state, rhythm, defaultCategory, maxEvents = 120 } = req.body || {};
+    const safeMax = Math.min(Math.max(Number(maxEvents) || 120, 1), 600);
+    const catalog = await fetchClubeIngressoCatalog(state ? String(state) : 'SP');
+    const matched = filterClubeIngressoItems(catalog, {
+      query: query ? String(query) : undefined,
+      city: city ? String(city) : undefined,
+      rhythm: rhythm ? String(rhythm) : undefined,
+    });
+
+    const isBlockedByFilter = await buildIgnoredWordsMatcher();
+    let blockedCount = 0;
+    const candidates = [];
+    for (const ev of matched) {
+      if (!isValidClubeIngressoImage(ev.imageUrl)) continue;
+      if (isBlockedByFilter(ev.title, ev.description || '', ev.locationName || '')) {
+        blockedCount++;
+        continue;
+      }
+      const dup = await checkDuplicateEventStatusPg(ev.ticketUrl || '', ev.title);
+      if (dup.alreadyImported) continue;
+      candidates.push(ev);
+      if (candidates.length >= safeMax) break;
+    }
+
+    const enriched = await enrichClubeIngressoItems(candidates, Math.min(candidates.length, 35));
+    const finalItems = enriched.filter((ev) => {
+      if (!isValidClubeIngressoImage(ev.imageUrl)) return false;
+      if (isBlockedByFilter(ev.title, ev.description || '', ev.locationName || '')) {
+        blockedCount++;
+        return false;
+      }
+      return true;
+    });
+
+    const resUpsert = await upsertImportedEventsPg(finalItems, {
+      origemOverride: 'clube_ingresso',
+      idPrefix: 'cdi-live',
+      defaultCategory,
+    });
+
+    res.json({
+      success: true,
+      addedCount: resUpsert.addedCount,
+      skippedCount: resUpsert.skippedCount + (matched.length - finalItems.length),
+      blockedByFilterCount: blockedCount,
+      totalQuarantine: resUpsert.totalQuarantine,
+      items: resUpsert.insertedItems,
+      message:
+        resUpsert.addedCount > 0
+          ? `${resUpsert.addedCount} novos eventos do Clube do Ingresso adicionados à Quarentena${blockedCount > 0 ? ` (${blockedCount} filtrados pelo Filtro de Importação)` : ''}!`
+          : `Nenhum evento novo adicionado (${blockedCount} bloqueado(s) pelo Filtro de Importação).`,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message || 'Erro ao importar eventos do Clube do Ingresso' });
+  }
+});
+
+app.post('/api/clube-ingresso/discover-all', async (req, res) => {
+  try {
+    const { state, city } = req.body || {};
+    const catalog = await fetchClubeIngressoCatalog(state ? String(state) : 'SP', true);
+    const matched = filterClubeIngressoItems(catalog, {
+      city: city ? String(city) : undefined,
+    });
+
+    const isBlockedByFilter = await buildIgnoredWordsMatcher();
+    let blockedCount = 0;
+    const candidates = [];
+    for (const ev of matched) {
+      if (!isValidClubeIngressoImage(ev.imageUrl)) continue;
+      if (isBlockedByFilter(ev.title, ev.description || '', ev.locationName || '')) {
+        blockedCount++;
+        continue;
+      }
+      const dup = await checkDuplicateEventStatusPg(ev.ticketUrl || '', ev.title);
+      if (dup.alreadyImported) continue;
+      candidates.push(ev);
+      if (candidates.length >= 120) break;
+    }
+
+    const enriched = await enrichClubeIngressoItems(candidates, Math.min(candidates.length, 35));
+    const finalItems = enriched.filter((ev) => {
+      if (!isValidClubeIngressoImage(ev.imageUrl)) return false;
+      if (isBlockedByFilter(ev.title, ev.description || '', ev.locationName || '')) {
+        blockedCount++;
+        return false;
+      }
+      return true;
+    });
+
+    const resUpsert = await upsertImportedEventsPg(finalItems, {
+      origemOverride: 'clube_ingresso',
+      idPrefix: 'imp-cdi-ritmo',
+    });
+
+    res.json({
+      success: true,
+      addedCount: resUpsert.addedCount,
+      skippedCount: resUpsert.skippedCount + (matched.length - finalItems.length),
+      blockedByFilterCount: blockedCount,
+      totalQuarantine: resUpsert.totalQuarantine,
+      items: resUpsert.insertedItems,
+      message:
+        resUpsert.addedCount > 0
+          ? `${resUpsert.addedCount} novos eventos do Clube do Ingresso adicionados à Quarentena (${blockedCount} ignorados pelo Filtro de Importação).`
+          : `Nenhum evento novo encontrado (${blockedCount} bloqueado(s) pelo Filtro de Importação).`,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message || 'Erro ao importar eventos do Clube do Ingresso' });
   }
 });
 

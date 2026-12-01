@@ -415,14 +415,17 @@ export async function syncIgnoredWordsBatch(words: { id?: number; palavra: strin
   }
 }
 
-export async function containsIgnoredWords(title: string, description: string): Promise<boolean> {
+export async function containsIgnoredWords(title: string, description: string, extraText?: string): Promise<boolean> {
   try {
     const rows = await db.select({ palavra: palavrasIgnoradas.palavra }).from(palavrasIgnoradas);
     if (!rows.length) return false;
-    const fullText = `${title || ''} ${description || ''}`.toLowerCase();
+    const rawText = `${title || ''} ${description || ''} ${extraText || ''}`.toLowerCase();
+    const normText = rawText.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return rows.some((r) => {
       const w = (r.palavra || '').trim().toLowerCase();
-      return Boolean(w && fullText.includes(w));
+      if (!w) return false;
+      const normW = w.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      return rawText.includes(w) || (normW.length > 0 && normText.includes(normW));
     });
   } catch {
     return false;

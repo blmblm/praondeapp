@@ -63,6 +63,7 @@ import { SponsorItem } from '../data/sponsors';
 import { EventLiberationModal } from './EventLiberationModal';
 import { SymplaImporterView } from './SymplaImporterView';
 import { Ticket360ImporterView } from './Ticket360ImporterView';
+import { ClubeIngressoImporterView } from './ClubeIngressoImporterView';
 import {
   saveEstadoToFirestore,
   deleteEstadoFromFirestore,
@@ -119,6 +120,7 @@ type AdminPageView =
   | 'importar_sympla'
   | 'filtro_sympla'
   | 'importar_ticket360'
+  | 'importar_clube_ingresso'
   | 'estatisticas'
   | 'rotina_limpeza'
   | 'dominio_pwa';
@@ -1367,13 +1369,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       liberado: '', // Em quarentena = pendente de liberação
       isFree: !!imp.isGratuito,
       price: imp.price || 0,
-      priceDetails: imp.ticketUrl ? (imp.origem === 'ticket360' ? 'Ingressos Ticket360' : (imp.origem === 'anunciante' ? 'Divulgação de Anunciante' : 'Ingressos Sympla')) : '',
+      priceDetails: imp.ticketUrl
+        ? (imp.origem === 'ticket360'
+            ? 'Ingressos Ticket360'
+            : imp.origem === 'clube_ingresso'
+              ? 'Ingressos Clube do Ingresso'
+              : imp.origem === 'anunciante'
+                ? 'Divulgação de Anunciante'
+                : 'Ingressos Sympla')
+        : '',
       imageUrl: imp.imageUrl || '',
       videoUrl: imp.videoUrl || undefined,
       mediaType: imp.videoUrl ? 'video' : 'image',
-      organizer: imp.organizer || (imp.origem === 'ticket360' ? 'Ticket360 Entretenimento' : (imp.origem === 'anunciante' ? 'Anunciante / Usuário' : 'Produção')),
+      organizer: imp.organizer || (imp.origem === 'ticket360' ? 'Ticket360 Entretenimento' : imp.origem === 'clube_ingresso' ? 'Clube do Ingresso' : (imp.origem === 'anunciante' ? 'Anunciante / Usuário' : 'Produção')),
       contact: imp.ticketUrl || imp.contact || '',
-      tags: ['Quarentena', imp.origem === 'ticket360' ? 'Ticket360' : (imp.origem === 'anunciante' ? 'Divulgação / Usuário' : 'Sympla'), imp.category || 'Shows'],
+      tags: ['Quarentena', imp.origem === 'ticket360' ? 'Ticket360' : imp.origem === 'clube_ingresso' ? 'Clube do Ingresso' : (imp.origem === 'anunciante' ? 'Divulgação / Usuário' : 'Sympla'), imp.category || 'Shows'],
       isQuarantine: true,
       status: 'quarentena',
       createdAt: imp.createdAt || new Date().toISOString(),
@@ -2264,6 +2274,37 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
                 </button>
 
+                {/* BOTÃO NOVO: IMPORTAR CLUBE DO INGRESSO (COM FILTRO DE IMPORTAÇÃO) */}
+                <button
+                  id="btn-admin-importar-clube-ingresso"
+                  onClick={() => {
+                    fetchQuarantineCount();
+                    setCurrentView('importar_clube_ingresso');
+                  }}
+                  className="group relative flex flex-col items-center text-center p-5 rounded-2xl bg-gradient-to-b from-slate-800/80 to-slate-950 border border-fuchsia-500/50 hover:border-fuchsia-400 hover:shadow-xl hover:shadow-fuchsia-500/15 transition-all duration-200 cursor-pointer"
+                >
+                  <div className="relative w-14 h-14 rounded-2xl bg-fuchsia-500/15 border border-fuchsia-500/30 flex items-center justify-center text-fuchsia-300 group-hover:scale-105 group-hover:bg-fuchsia-500/25 transition-all mb-3 shadow-inner">
+                    <Ticket className="w-7 h-7" />
+                    {quarantineCount > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 px-2 py-0.5 rounded-full bg-fuchsia-500 text-slate-950 text-[10px] font-black animate-pulse shadow-md">
+                        {quarantineCount}
+                      </span>
+                    )}
+                  </div>
+                  <h4 className="text-base font-bold text-white group-hover:text-fuchsia-300 transition-colors mb-1.5">
+                    Importar Clube do Ingresso
+                  </h4>
+                  <p className="text-xs text-slate-400 leading-relaxed flex-1">
+                    Buscar eventos do Clube do Ingresso obedecendo o Filtro de Importação e enviar para a quarentena.
+                  </p>
+                  <div className="mt-3 flex items-center justify-center gap-2 flex-wrap w-full">
+                    <div className="inline-flex items-center gap-1 text-xs font-bold text-fuchsia-400">
+                      <span>Acessar Clube do Ingresso</span>
+                      <span className="group-hover:translate-x-1 transition-transform">→</span>
+                    </div>
+                  </div>
+                </button>
+
                 {/* BOTÃO 2: CADASTRAR CATEGORIA */}
                 <button
                   id="btn-admin-cadastrar-categoria"
@@ -2340,7 +2381,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     Filtro de Importação
                   </h4>
                   <p className="text-xs text-slate-400 leading-relaxed flex-1">
-                    Defina palavras-chave ignoradas (como palestras, cursos, etc.) para bloquear no robô da Sympla.
+                    Defina palavras-chave ignoradas (como palestras, cursos, etc.) para bloquear na Sympla, Ticket360 e Clube do Ingresso.
                   </p>
                   <div className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-rose-400">
                     <span>Configurar Filtros</span>
@@ -3864,6 +3905,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                                         <Ticket className="w-2.5 h-2.5" /> Ticket360
                                       </span>
                                     )}
+                                    {evt.tags?.includes('Clube do Ingresso') && (
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40 shrink-0 flex items-center gap-1">
+                                        <Ticket className="w-2.5 h-2.5" /> Clube do Ingresso
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="text-[11px] text-slate-400 truncate max-w-[200px] flex items-center gap-2 mt-0.5">
                                     <span className="truncate">{evt.organizer || 'Sem organizador'}</span>
@@ -5136,6 +5182,40 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     setLiberationNotice(`${countAdded} novos eventos da Ticket360 adicionados à fila de liberação!`);
                   } else {
                     setLiberationNotice('Eventos da Ticket360 carregados na fila de liberação! Revise, altere a categoria ou libere abaixo.');
+                  }
+                  setTimeout(() => setLiberationNotice(''), 6000);
+                }
+              }}
+              onEventApproved={(newEvent) => {
+                fetchQuarantineCount();
+                if (newEvent && onEventApproved) {
+                  onEventApproved(newEvent);
+                }
+                if (onEventsUpdated) onEventsUpdated();
+              }}
+            />
+          )}
+
+          {/* VIEW: IMPORTAR CLUBE DO INGRESSO (QUARENTENA & CURADORIA) */}
+          {currentView === 'importar_clube_ingresso' && (
+            <ClubeIngressoImporterView
+              categories={categories}
+              cities={cities}
+              onBackToMenu={() => {
+                fetchQuarantineCount();
+                setCurrentView('menu');
+              }}
+              onNavigateToLiberarEventos={async (countAdded?: number) => {
+                await fetchQuarantineCount();
+                await fetchEventsFromApi();
+                setSelectedCategoryForLiberation('Todas');
+                setEventFilterStatus('pending');
+                setCurrentView('liberar_eventos');
+                if (typeof countAdded === 'number') {
+                  if (countAdded > 0) {
+                    setLiberationNotice(`${countAdded} novos eventos do Clube do Ingresso adicionados à fila de liberação!`);
+                  } else {
+                    setLiberationNotice('Eventos do Clube do Ingresso carregados na fila de liberação! Revise, altere a categoria ou libere abaixo.');
                   }
                   setTimeout(() => setLiberationNotice(''), 6000);
                 }

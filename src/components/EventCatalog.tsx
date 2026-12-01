@@ -1542,7 +1542,7 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
 
         {hasMoreEvents ? (
           <div className="mt-8 mb-4 px-1">
-            <div className="max-w-lg mx-auto rounded-2xl bg-slate-900/90 border border-amber-500/35 p-4 sm:p-5 text-center shadow-lg">
+            <div className="max-w-lg mx-auto rounded-2xl bg-slate-900/90 border border-amber-500/40 p-4 sm:p-5 text-center shadow-lg">
               <p className="text-sm sm:text-base font-bold text-white mb-1">
                 Quer continuar vendo mais eventos?
               </p>
@@ -1556,7 +1556,15 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
                   disabled={isSearchingDb}
                   onClick={() => {
                     const next = visibleLimit + PAGE_SIZE;
-                    handleSelectEvents({ limit: next });
+                    handleSelectEvents({
+                      category: appliedFilters.category,
+                      estado: appliedFilters.estado,
+                      date: appliedFilters.date,
+                      query: appliedFilters.query,
+                      sortByProximity: appliedFilters.sortByProximity,
+                      onlyVideos: appliedFilters.onlyVideos,
+                      limit: next,
+                    });
                   }}
                   className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors cursor-pointer active:scale-[0.98] disabled:opacity-50"
                 >
@@ -1578,7 +1586,10 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-center mt-8 mb-4 px-1">
+          <div className="flex flex-col items-center justify-center gap-3 mt-8 mb-4 px-1 text-center">
+            <p className="text-xs text-slate-400">
+              Todos os {filteredEvents.length} {filteredEvents.length === 1 ? 'evento encontrado foi exibido' : 'eventos desta categoria foram exibidos'}.
+            </p>
             <button
               id="btn-consulta-voltar-menu"
               type="button"
