@@ -256,7 +256,7 @@ export default function App() {
       const buildParams = (withDate: boolean) => {
         const params = new URLSearchParams();
         params.set('liberado', 'S');
-        params.set('limit', '18');
+        params.set('limit', '20');
         params.set('mais_proximos', 'true');
         params.set('order_by', 'proximidade');
         if (withDate && todayIso) {

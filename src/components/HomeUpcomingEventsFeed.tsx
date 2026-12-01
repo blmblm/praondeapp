@@ -139,7 +139,7 @@ export const HomeUpcomingEventsFeed: React.FC<HomeUpcomingEventsFeedProps> = ({
   const { userCoords, getDistanceKmTo } = useUserLocation();
   const [events, setEvents] = useState<EventItem[]>(() => (isPreloaded && Array.isArray(preloadedEvents) ? preloadedEvents : []));
   const [isLoading, setIsLoading] = useState<boolean>(() => !isPreloaded);
-  const [visibleCount, setVisibleCount] = useState<number>(6);
+  const [visibleCount, setVisibleCount] = useState<number>(20);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const todayIso = useMemo(() => getTodayIsoSp(), []);
@@ -419,7 +419,7 @@ export const HomeUpcomingEventsFeed: React.FC<HomeUpcomingEventsFeedProps> = ({
             {hasMoreToReveal && (
               <button
                 type="button"
-                onClick={() => setVisibleCount((prev) => prev + 6)}
+                onClick={() => setVisibleCount((prev) => prev + 20)}
                 className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-400/60 text-white font-bold text-sm transition-colors cursor-pointer active:scale-[0.98]"
               >
                 <span>Mostrar mais eventos</span>
