@@ -31,6 +31,9 @@ try {
   localStorage.removeItem('praonde_events_data_v9');
 } catch {}
 const ADVERTISERS_STORAGE_KEY = 'praonde_advertisers_v1';
+
+// Garante exatamente +1 registro em Desempenho & Estatísticas por entrada na página
+let hasRegisteredPageEntry = false;
 const CURRENT_ADVERTISER_KEY = 'praonde_current_advertiser_v1';
 const CATEGORIES_STORAGE_KEY = 'praonde_categories_v1';
 
@@ -303,6 +306,21 @@ export default function App() {
   useEffect(() => {
     let isMounted = true;
     let finished = false;
+
+    // Adiciona +1 no total de consultas em Desempenho & Estatísticas apenas ao entrar na página
+    if (!hasRegisteredPageEntry) {
+      hasRegisteredPageEntry = true;
+      fetch('/api/consultas/registrar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          categoria: 'Acesso à Página',
+          estado: 'SP',
+        }),
+      }).catch((err) => {
+        console.warn('Erro ao registrar entrada na página em métricas:', err);
+      });
+    }
 
     // Limpa caches antigos de eventos (v1 a v9) para evitar ressurreição de dados de abas antigas
     try {

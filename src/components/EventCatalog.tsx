@@ -181,38 +181,6 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
   const [hasExecutedSelection, setHasExecutedSelection] = useState<boolean>(true);
   const [cityError, setCityError] = useState<boolean>(false);
 
-  // Registrar consulta no Desempenho & Métricas
-  const hasRegisteredInitialEntryRef = useRef<boolean>(false);
-  const lastRecordedQueryTimeRef = useRef<number>(0);
-
-  const registrarConsultaMetricas = (catName?: string, estadoName?: string) => {
-    const now = Date.now();
-    // Previne duplo disparo em cliques repetidos em menos de 800ms
-    if (now - lastRecordedQueryTimeRef.current < 800) {
-      return;
-    }
-    lastRecordedQueryTimeRef.current = now;
-
-    const cat = catName || selectedCategory || initialCategory || 'Consulta Geral';
-    const est = (estadoName || selectedEstado || initialEstado || 'SP').trim();
-    const finalEstado = (!est || est === 'Todos' || est === 'Todas') ? 'SP' : est;
-
-    fetch('/api/consultas/registrar', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 
-        categoria: cat,
-        estado: finalEstado
-      }),
-    }).then((res) => {
-      if (res.ok) {
-        console.log(`[Métricas] Consulta registrada com sucesso no painel: ${cat} (${finalEstado})`);
-      }
-    }).catch((err) => {
-      console.warn('Erro ao registrar consulta em métricas:', err);
-    });
-  };
-
   // Filtros aplicados pelo botão "Consultar Eventos"
   const [appliedFilters, setAppliedFilters] = useState<{
     category: string;
@@ -328,12 +296,6 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
   // Ao entrar na consulta sem busca prévia, carrega automaticamente do servidor respeitando os filtros iniciais
   const initialAutoLoadDoneRef = useRef<boolean>(false);
   useEffect(() => {
-    // Registra a entrada na consulta no Desempenho & Métricas
-    if (!hasRegisteredInitialEntryRef.current) {
-      hasRegisteredInitialEntryRef.current = true;
-      registrarConsultaMetricas(initialCategory || selectedCategory, initialEstado || selectedEstado);
-    }
-
     if (!initialAutoLoadDoneRef.current) {
       initialAutoLoadDoneRef.current = true;
       if (!initialQuery) {
