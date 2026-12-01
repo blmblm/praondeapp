@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, ChevronDown, ChevronRight, MapPin, Music, Play } from 'lucide-react';
+import { ArrowLeft, Calendar, ChevronDown, ChevronRight, MapPin, Music, Play } from 'lucide-react';
 import { EventItem } from '../types';
 import { useUserLocation } from '../context/LocationContext';
 import { isVideoFormatUrl, parseVideoUrl } from '../lib/videoUtils';
@@ -427,12 +427,13 @@ export const HomeUpcomingEventsFeed: React.FC<HomeUpcomingEventsFeedProps> = ({
               </button>
             )}
             <button
+              id="btn-home-feed-voltar"
               type="button"
               onClick={onExploreAll}
               className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors cursor-pointer active:scale-[0.98]"
             >
-              <span>Buscar por cidade, data ou ritmo</span>
-              <ChevronRight className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" />
+              <span>Voltar</span>
             </button>
           </div>
         </>

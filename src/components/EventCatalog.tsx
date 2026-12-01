@@ -16,7 +16,8 @@ import {
   Music,
   Play,
   Video,
-  Edit3
+  Edit3,
+  ArrowLeft
 } from 'lucide-react';
 import { EventItem, EventCategory, ActiveScreen, EstadoItem } from '../types';
 import { useUserLocation, calculateDistanceKm, normalizeCityKey } from '../context/LocationContext';
@@ -1526,8 +1527,8 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
           })}
         </div>
 
-        {filteredEvents.length >= visibleLimit && (
-          <div className="flex justify-center mt-8 mb-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 mt-8 mb-4 px-1">
+          {filteredEvents.length >= visibleLimit && (
             <button
               id="btn-carregar-mais-eventos"
               type="button"
@@ -1537,13 +1538,25 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
                 setVisibleLimit(next);
                 handleSelectEvents({ limit: next });
               }}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-lg shadow-amber-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-400/60 text-white font-bold text-sm transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${isSearchingDb ? 'animate-spin' : ''}`} />
               <span>{isSearchingDb ? 'Carregando eventos...' : 'Carregar Mais Eventos'}</span>
             </button>
-          </div>
-        )}
+          )}
+          <button
+            id="btn-consulta-voltar-menu"
+            type="button"
+            onClick={() => {
+              onNavigate('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition-colors cursor-pointer active:scale-[0.98]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Voltar</span>
+          </button>
+        </div>
       </>
     ) : isSearchingDb || (dbEvents === null && events.length === 0) ? (
         /* Loading State */
@@ -1568,12 +1581,25 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
           <p className="text-sm text-slate-400 max-w-md mx-auto mb-6">
             Não encontramos eventos com os filtros selecionados. Experimente ajustar os termos de busca ou limpar os filtros.
           </p>
-          <div className="flex items-center justify-center">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <button
+              type="button"
               onClick={clearFilters}
-              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
+              className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
             >
               Ver Todos os Eventos
+            </button>
+            <button
+              id="btn-consulta-empty-voltar-menu"
+              type="button"
+              onClick={() => {
+                onNavigate('home');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold transition-all active:scale-95 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Voltar</span>
             </button>
           </div>
         </div>

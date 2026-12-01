@@ -286,7 +286,10 @@ export const PresentationScreen: React.FC<PresentationScreenProps> = (props) => 
         {SHOW_HOME_UPCOMING_EVENTS && (
           <HomeUpcomingEventsFeed
             onSelectEvent={props.onSelectEvent}
-            onExploreAll={() => handleVibeClick('Todas')}
+            onExploreAll={() => {
+              onNavigate('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             preloadedEvents={props.homeFeedEvents}
             isPreloaded={props.isHomeFeedLoaded}
           />
