@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Menu,
   Plus,
-  Search,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -71,15 +70,15 @@ export const PresentationScreen: React.FC<PresentationScreenProps> = (props) => 
     <div className="min-h-screen flex flex-col bg-[#0b0d17] text-slate-100">
       {/* Cabeçalho limpo e familiar de portal de eventos */}
       <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0b0d17]/95 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               id="btn-home-menu-toggle"
               type="button"
               onClick={() => onToggleHomeMenu?.()}
               aria-label="Abrir menu de navegação"
               title="Menu de navegação"
-              className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-200 hover:text-white transition-colors cursor-pointer active:scale-95"
+              className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-200 hover:text-white transition-colors cursor-pointer active:scale-95"
             >
               {isHomeMenuOpen ? (
                 <X className="w-5 h-5 text-amber-400" />
@@ -88,28 +87,19 @@ export const PresentationScreen: React.FC<PresentationScreenProps> = (props) => 
               )}
             </button>
 
-            <span className="text-lg sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap truncate">
+            <span className="text-base sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0">
               Pra onde eu <span className="text-amber-400">vou</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigate('events')}
-              className="hidden sm:inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Search className="w-4 h-4 text-slate-400" />
-              <span>Buscar eventos</span>
-            </button>
-
+          <div className="flex items-center shrink-0">
             <button
               id="btn-hero-cadastrar-evento"
               type="button"
               onClick={() => onNavigate('register')}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 sm:px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98]"
+              className="inline-flex items-center justify-center gap-1 min-h-[34px] px-2.5 sm:px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-[11px] sm:text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98]"
             >
-              <Plus className="w-4 h-4 shrink-0" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>Divulgar evento</span>
             </button>
           </div>
