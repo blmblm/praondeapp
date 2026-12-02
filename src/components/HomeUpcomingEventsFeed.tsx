@@ -153,7 +153,7 @@ export const HomeUpcomingEventsFeed: React.FC<HomeUpcomingEventsFeedProps> = ({
   }, [isPreloaded, preloadedEvents]);
 
   useEffect(() => {
-    if (isPreloaded) return;
+    if (preloadedEvents !== undefined) return;
     let cancelled = false;
 
     const loadUpcomingEvents = async () => {

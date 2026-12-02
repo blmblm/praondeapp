@@ -18,23 +18,6 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   } catch {}
 }
 
-// Remoção suave da tela inicial de carregamento nativa
-const removeInitialLoader = () => {
-  const loader = document.getElementById('app-initial-loader');
-  if (loader) {
-    loader.style.transition = 'opacity 0.3s ease';
-    loader.style.opacity = '0';
-    loader.style.pointerEvents = 'none';
-    setTimeout(() => {
-      try {
-        if (loader.parentNode) {
-          loader.parentNode.removeChild(loader);
-        }
-      } catch {}
-    }, 300);
-  }
-};
-
 const rootElement = document.getElementById('root');
 if (rootElement) {
   createRoot(rootElement).render(
@@ -48,7 +31,5 @@ if (rootElement) {
       </ErrorBoundary>
     </StrictMode>,
   );
-  // Garante a remoção da tela de carregamento após a renderização
-  requestAnimationFrame(removeInitialLoader);
 }
 

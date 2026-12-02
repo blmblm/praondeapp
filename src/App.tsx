@@ -14,7 +14,6 @@ import { EventLiberationModal } from './components/EventLiberationModal';
 import { MasterPasswordModal } from './components/MasterPasswordModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { InitialLoadingScreen } from './components/InitialLoadingScreen';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import {
   saveEventToFirestore,
@@ -110,9 +109,7 @@ export default function App() {
   // Events State (fonte oficial: servidor /api/events, sem cache localStorage truncado)
   const [events, setEvents] = useState<EventItem[]>([]);
   const [homeFeedEvents, setHomeFeedEvents] = useState<EventItem[]>([]);
-  const [isInitialAppLoading, setIsInitialAppLoading] = useState<boolean>(true);
-  const [initialLoadProgress, setInitialLoadProgress] = useState<number>(18);
-  const [initialLoadStatus, setInitialLoadStatus] = useState<string>('Carregando os eventos...');
+  const [isHomeFeedLoaded, setIsHomeFeedLoaded] = useState<boolean>(false);
 
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
@@ -305,7 +302,6 @@ export default function App() {
 
   useEffect(() => {
     let isMounted = true;
-    let finished = false;
 
     // Adiciona +1 no total de consultas e registra a origem do acesso apenas ao entrar na página
     if (!hasRegisteredPageEntry) {
@@ -364,65 +360,16 @@ export default function App() {
       localStorage.removeItem('praonde_events_data_v1');
     } catch {}
 
-    const finishLoading = () => {
-      if (finished || !isMounted) return;
-      finished = true;
-      setInitialLoadProgress(100);
-      setInitialLoadStatus('Tudo pronto!');
-      setTimeout(() => {
-        if (isMounted) setIsInitialAppLoading(false);
-      }, 180);
-    };
-
-    // Anima suavemente a barra enquanto aguarda a rede móvel (4G)
-    const progressTimer = setInterval(() => {
-      if (!isMounted || finished) return;
-      setInitialLoadProgress((prev) => (prev < 78 ? prev + 6 : prev));
-    }, 320);
-
-    // Segurança: nunca travar na tela de carregamento mesmo se a conexão cair
-    const safetyTimer = setTimeout(() => {
-      finishLoading();
-    }, 7000);
-
     const bootstrapApp = async () => {
-      setInitialLoadProgress(28);
-      setInitialLoadStatus('Conectando aos eventos...');
-
-      const [, , loadedEvents] = await Promise.all([
+      await Promise.all([
         loadCategoriesFromApi().catch(() => {}),
         loadCidadesFromApi().catch(() => {}),
         loadHomeFeedEvents(),
       ]);
 
-      if (!isMounted || finished) return;
-      setInitialLoadProgress(85);
-      setInitialLoadStatus('Preparando os cartazes...');
-
-      // Pré-carrega os 3 primeiros cartazes (espera no máximo 900ms para não atrasar)
-      const firstPosters = (loadedEvents || [])
-        .map((ev) => String(ev.imageUrl || (ev as any).imagem_url || ev.url || '').trim())
-        .filter((u) => u && (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('/api/') || u.startsWith('/uploads/')))
-        .slice(0, 3);
-
-      if (firstPosters.length > 0) {
-        await Promise.race([
-          Promise.allSettled(
-            firstPosters.map(
-              (src) =>
-                new Promise<void>((resolve) => {
-                  const img = new Image();
-                  img.onload = () => resolve();
-                  img.onerror = () => resolve();
-                  img.src = src;
-                })
-            )
-          ),
-          new Promise<void>((resolve) => setTimeout(resolve, 900)),
-        ]);
+      if (isMounted) {
+        setIsHomeFeedLoaded(true);
       }
-
-      finishLoading();
     };
 
     bootstrapApp();
@@ -437,8 +384,6 @@ export default function App() {
 
     return () => {
       isMounted = false;
-      clearInterval(progressTimer);
-      clearTimeout(safetyTimer);
       window.removeEventListener('praonde:quarantine-cleared', handleQuarantineCleared);
     };
   }, []);
@@ -787,15 +732,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  if (isInitialAppLoading) {
-    return (
-      <InitialLoadingScreen
-        progress={initialLoadProgress}
-        statusText={initialLoadStatus}
-      />
-    );
-  }
-
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-amber-500 selection:text-slate-950">
       {/* Top Navbar */}
@@ -836,7 +772,7 @@ export default function App() {
             isHomeMenuOpen={isHomeMenuOpen}
             onToggleHomeMenu={() => setIsHomeMenuOpen((prev) => !prev)}
             homeFeedEvents={homeFeedEvents}
-            isHomeFeedLoaded={!isInitialAppLoading}
+            isHomeFeedLoaded={isHomeFeedLoaded}
             onDiscoverySearch={({ category, estado, date, sortByProximity }) => {
               setCatalogInitialCategory(category);
               setCatalogInitialEstado(estado);
