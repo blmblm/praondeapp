@@ -254,6 +254,22 @@ export const estatisticasConsultas = pgTable(
   ]
 );
 
+// Estatísticas mensais de acessos por origem de divulgação (?origem=instagram, referrer, etc.)
+export const estatisticasOrigens = pgTable(
+  'estatisticas_origens',
+  {
+    id: serial('id').primaryKey(),
+    ano: integer('ano').notNull(),
+    mes: integer('mes').notNull(),
+    origem: text('origem').notNull(),
+    total_acessos: integer('total_acessos').default(1).notNull(),
+    ultimo_acesso: text('ultimo_acesso'),
+  },
+  (table) => [
+    uniqueIndex('idx_pg_estatisticas_origens_ano_mes_orig').on(table.ano, table.mes, table.origem),
+  ]
+);
+
 // Histórico de limpezas automáticas
 export const historicoLimpezas = pgTable('historico_limpezas', {
   id: serial('id').primaryKey(),

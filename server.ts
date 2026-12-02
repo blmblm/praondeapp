@@ -109,6 +109,7 @@ import {
 } from './src/db/quarantineRepo.ts';
 import {
   clearEstatisticasPg,
+  getEstatisticasOrigensPg,
   getEstatisticasPg,
   getPixConfigPg,
   getPixPaymentWithSponsor,
@@ -117,6 +118,7 @@ import {
   markPixNotificationSentPg,
   markPixPaymentApprovedPg,
   registrarConsultaPg,
+  registrarOrigemAcessoPg,
   savePixConfigPg,
   updateSponsorLiberationPg,
   upsertSponsorForPix,
@@ -1205,8 +1207,12 @@ app.all('/api/consultas/registrar', async (req, res) => {
     const monthEst = nowEst.getMonth() + 1;
     const rawEstado = String(req.body?.estado || req.query?.estado || 'SP').trim().toUpperCase();
     const estadoFiltro = !rawEstado || rawEstado === 'TODOS' || rawEstado === 'TODAS' ? 'SP' : rawEstado;
+    const rawOrigem = String(
+      req.body?.origem || req.query?.origem || req.query?.utm_source || 'direto'
+    ).trim();
 
     const totalAtual = await registrarConsultaPg(yearEst, monthEst, estadoFiltro);
+    const origemInfo = await registrarOrigemAcessoPg(yearEst, monthEst, rawOrigem);
     res.json({
       success: true,
       message: 'Consulta registrada com sucesso',
@@ -1214,6 +1220,8 @@ app.all('/api/consultas/registrar', async (req, res) => {
       ano: yearEst,
       mes: monthEst,
       estado: estadoFiltro,
+      origem: origemInfo.origem,
+      total_origem: origemInfo.total_acessos,
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -3256,8 +3264,11 @@ app.post('/api/admin/sponsors/:id/liberacao', async (req, res) => {
 
 app.get('/api/admin/estatisticas', async (_req, res) => {
   try {
-    const data = await getEstatisticasPg();
-    res.json({ success: true, data });
+    const [data, origens] = await Promise.all([
+      getEstatisticasPg(),
+      getEstatisticasOrigensPg(),
+    ]);
+    res.json({ success: true, data, origens });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
   }

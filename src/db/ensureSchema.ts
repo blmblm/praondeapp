@@ -434,6 +434,15 @@ const SCHEMA_STATEMENTS: string[] = [
     total_consultas INTEGER NOT NULL DEFAULT 1
   );`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_pg_estatisticas_ano_mes_est ON estatisticas_consultas (ano, mes, estado);`,
+  `CREATE TABLE IF NOT EXISTS estatisticas_origens (
+    id SERIAL PRIMARY KEY,
+    ano INTEGER NOT NULL,
+    mes INTEGER NOT NULL,
+    origem TEXT NOT NULL,
+    total_acessos INTEGER NOT NULL DEFAULT 1,
+    ultimo_acesso TEXT
+  );`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_pg_estatisticas_origens_ano_mes_orig ON estatisticas_origens (ano, mes, origem);`,
   `CREATE TABLE IF NOT EXISTS historico_limpezas (
     id SERIAL PRIMARY KEY,
     executado_em TEXT,
@@ -485,6 +494,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
           'pagamentos_pix',
           'configuracoes_pix',
           'estatisticas_consultas',
+          'estatisticas_origens',
           'historico_limpezas',
           'registro_eventos_deletados',
           'sync_metadata',
@@ -492,7 +502,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
         ];
         const missingTables = requiredTables.filter((t) => !existingTables.has(t));
         if (missingTables.length === 0) {
-          console.log('[Pra onde eu vou] Schema PostgreSQL completo verificado (18 tabelas ativas).');
+          console.log('[Pra onde eu vou] Schema PostgreSQL completo verificado (19 tabelas ativas).');
         } else {
           for (const stmt of SCHEMA_STATEMENTS) {
             await client.query(stmt);

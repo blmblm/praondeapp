@@ -307,15 +307,44 @@ export default function App() {
     let isMounted = true;
     let finished = false;
 
-    // Adiciona +1 no total de consultas em Desempenho & Estatísticas apenas ao entrar na página
+    // Adiciona +1 no total de consultas e registra a origem do acesso apenas ao entrar na página
     if (!hasRegisteredPageEntry) {
       hasRegisteredPageEntry = true;
+      const detectTrafficOrigin = (): string => {
+        try {
+          const searchParams = new URLSearchParams(window.location.search);
+          const explicit = (
+            searchParams.get('origem') ||
+            searchParams.get('utm_source') ||
+            searchParams.get('src') ||
+            ''
+          ).trim();
+          if (explicit) return explicit;
+
+          const ref = (document.referrer || '').toLowerCase();
+          const ua = (navigator.userAgent || '').toLowerCase();
+          if (ref.includes('instagram.com') || ua.includes('instagram')) return 'instagram';
+          if (ref.includes('facebook.com') || ref.includes('fb.com') || ua.includes('fban') || ua.includes('fbav')) {
+            return 'facebook';
+          }
+          if (ref.includes('whatsapp.com') || ref.includes('wa.me')) return 'whatsapp';
+          if (ref.includes('tiktok.com') || ua.includes('tiktok')) return 'tiktok';
+          if (ref.includes('youtube.com') || ref.includes('youtu.be')) return 'youtube';
+          if (ref.includes('google.')) return 'google';
+          return 'direto';
+        } catch {
+          return 'direto';
+        }
+      };
+
+      const detectedOrigem = detectTrafficOrigin();
       fetch('/api/consultas/registrar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           categoria: 'Acesso à Página',
           estado: 'SP',
+          origem: detectedOrigem,
         }),
       }).catch((err) => {
         console.warn('Erro ao registrar entrada na página em métricas:', err);

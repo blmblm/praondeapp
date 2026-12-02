@@ -654,9 +654,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   // Carregar estatísticas do banco de dados para a Central de Gerenciamento
   const [statsData, setStatsData] = useState<{ id: number; ano: number; mes: number; estado: string; total_consultas: number }[]>([]);
+  const [statsOrigensData, setStatsOrigensData] = useState<{ id: number; ano: number; mes: number; origem: string; total_acessos: number; ultimo_acesso?: string | null }[]>([]);
   const [isLoadingStats, setIsLoadingStats] = useState<boolean>(false);
   const [statsYearFilter, setStatsYearFilter] = useState<string>('2026');
   const [statsStateFilter, setStatsStateFilter] = useState<string>('Todos');
+  const [customCampaignTag, setCustomCampaignTag] = useState<string>('video_instagram');
+  const [copiedCampaignLink, setCopiedCampaignLink] = useState<string>('');
 
   const fetchStats = async () => {
     setIsLoadingStats(true);
@@ -667,6 +670,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         if (json.success && Array.isArray(json.data)) {
           setStatsData(json.data);
         }
+        if (json.success && Array.isArray(json.origens)) {
+          setStatsOrigensData(json.origens);
+        }
       }
     } catch (e) {
       console.warn('Erro ao carregar estatísticas:', e);
@@ -676,12 +682,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   };
 
   const handleResetStats = async () => {
-    if (!window.confirm('Deseja realmente zerar todas as estatísticas de consultas? O contador começará do zero com as novas buscas dos usuários.')) return;
+    if (!window.confirm('Deseja realmente zerar todas as estatísticas de consultas e origens? O contador começará do zero com os novos acessos dos usuários.')) return;
     setIsLoadingStats(true);
     try {
       const res = await fetch('/api/admin/estatisticas', { method: 'DELETE' });
       if (res.ok) {
         setStatsData([]);
+        setStatsOrigensData([]);
         await fetchStats();
       }
     } catch (e) {
@@ -2786,6 +2793,205 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           </div>
                         </div>
                       </div>
+
+                      {/* Acessos por Origem de Divulgação (?origem=instagram, whatsapp, facebook, etc.) */}
+                      {(() => {
+                        const filteredOrigens = statsOrigensData.filter(
+                          (o) => statsYearFilter === 'Todos' || String(o.ano) === statsYearFilter
+                        );
+                        const originTotalsMap: Record<string, { total: number; ultimoAcesso?: string | null }> = {};
+                        filteredOrigens.forEach((row) => {
+                          const key = (row.origem || 'direto').toLowerCase();
+                          const prev = originTotalsMap[key];
+                          const latest =
+                            !prev?.ultimoAcesso || (row.ultimo_acesso && row.ultimo_acesso > prev.ultimoAcesso)
+                              ? row.ultimo_acesso
+                              : prev.ultimoAcesso;
+                          originTotalsMap[key] = {
+                            total: (prev?.total || 0) + (row.total_acessos || 0),
+                            ultimoAcesso: latest,
+                          };
+                        });
+                        const originRanking = Object.entries(originTotalsMap)
+                          .map(([origem, info]) => ({ origem, ...info }))
+                          .sort((a, b) => b.total - a.total);
+                        const totalTrackedOrigins = originRanking.reduce((s, r) => s + r.total, 0);
+
+                        const formatOriginLabel = (slug: string) => {
+                          const map: Record<string, string> = {
+                            instagram: 'Instagram',
+                            whatsapp: 'WhatsApp',
+                            facebook: 'Facebook',
+                            tiktok: 'TikTok',
+                            youtube: 'YouTube',
+                            google: 'Google',
+                            direto: 'Acesso Direto',
+                          };
+                          if (map[slug]) return map[slug];
+                          return slug.replace(/[_-]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+                        };
+
+                        const getOriginBarColor = (slug: string) => {
+                          if (slug.includes('instagram')) return 'from-pink-500 to-amber-400';
+                          if (slug.includes('whatsapp')) return 'from-emerald-500 to-teal-400';
+                          if (slug.includes('facebook')) return 'from-blue-500 to-sky-400';
+                          if (slug.includes('tiktok')) return 'from-fuchsia-500 to-cyan-400';
+                          if (slug.includes('youtube')) return 'from-red-500 to-rose-400';
+                          if (slug.includes('google')) return 'from-amber-500 to-yellow-400';
+                          return 'from-violet-500 to-indigo-400';
+                        };
+
+                        const cleanCustomSlug = customCampaignTag
+                          .trim()
+                          .toLowerCase()
+                          .normalize('NFD')
+                          .replace(/[\u0300-\u036f]/g, '')
+                          .replace(/[^a-z0-9_-]+/g, '_')
+                          .replace(/^_+|_+$/g, '')
+                          .slice(0, 40) || 'instagram';
+
+                        const copyCampaignUrl = (slug: string) => {
+                          const url = `https://praondeeuvou.ia.br/?origem=${slug}`;
+                          try {
+                            navigator.clipboard?.writeText(url);
+                            setCopiedCampaignLink(slug);
+                            setTimeout(() => setCopiedCampaignLink(''), 2500);
+                          } catch {
+                            setCopiedCampaignLink(slug);
+                          }
+                        };
+
+                        return (
+                          <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div className="text-left">
+                                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                                  <Globe className="w-4 h-4 text-pink-400" />
+                                  <span>Acessos por Origem de Divulgação</span>
+                                </h4>
+                                <p className="text-xs text-slate-400">
+                                  Acompanhe quantas pessoas entraram pelo Instagram, WhatsApp, Facebook ou campanhas específicas.
+                                </p>
+                              </div>
+                              <span className="px-3 py-1 rounded-full bg-pink-500/10 border border-pink-500/25 text-[10px] font-black text-pink-300 uppercase tracking-wider self-start sm:self-auto">
+                                {totalTrackedOrigins.toLocaleString('pt-BR')} rastreados
+                              </span>
+                            </div>
+
+                            {originRanking.length === 0 ? (
+                              <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800/80 text-center text-xs text-slate-400">
+                                Os acessos por origem começarão a aparecer aqui automaticamente assim que as pessoas clicarem nos seus links de divulgação.
+                              </div>
+                            ) : (
+                              <div className="space-y-3">
+                                {originRanking.map((item) => {
+                                  const pct = totalTrackedOrigins > 0 ? Math.round((item.total / totalTrackedOrigins) * 100) : 0;
+                                  return (
+                                    <div key={item.origem} className="space-y-1">
+                                      <div className="flex items-center justify-between text-xs gap-2">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <span className="font-bold text-white truncate">
+                                            {formatOriginLabel(item.origem)}
+                                          </span>
+                                          <span className="text-[10px] text-slate-500 font-mono">
+                                            ?origem={item.origem}
+                                          </span>
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                          <span className="font-black text-white tabular-nums">
+                                            {item.total.toLocaleString('pt-BR')} {item.total === 1 ? 'acesso' : 'acessos'}
+                                          </span>
+                                          <span className="text-[11px] font-bold text-slate-400 w-9 text-right tabular-nums">
+                                            {pct}%
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <div className="h-2.5 rounded-full bg-slate-950 overflow-hidden border border-slate-800/80">
+                                        <div
+                                          className={`h-full rounded-full bg-gradient-to-r ${getOriginBarColor(item.origem)} transition-all duration-300`}
+                                          style={{ width: `${Math.max(pct, 4)}%` }}
+                                        />
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Links prontos para divulgação */}
+                            <div className="pt-4 border-t border-slate-800 space-y-3">
+                              <div className="text-left">
+                                <p className="text-xs font-bold text-slate-200">
+                                  Links prontos para colar nas suas divulgações:
+                                </p>
+                                <p className="text-[11px] text-slate-400">
+                                  Copie e cole o link abaixo na bio, Stories, Reels ou grupos para medir exatamente o retorno de cada canal.
+                                </p>
+                              </div>
+
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {[
+                                  { slug: 'instagram', label: 'Instagram' },
+                                  { slug: 'whatsapp', label: 'WhatsApp' },
+                                  { slug: 'facebook', label: 'Facebook' },
+                                  { slug: 'tiktok', label: 'TikTok' },
+                                ].map((preset) => (
+                                  <button
+                                    key={preset.slug}
+                                    type="button"
+                                    onClick={() => copyCampaignUrl(preset.slug)}
+                                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700/80 hover:border-amber-400/50 text-xs font-bold text-slate-200 transition-all cursor-pointer"
+                                  >
+                                    {copiedCampaignLink === preset.slug ? (
+                                      <>
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                        <span className="text-emerald-300">Copiado!</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                        <span>{preset.label}</span>
+                                      </>
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+
+                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                <div className="flex-1 flex items-center bg-slate-950 border border-slate-800 rounded-xl px-3 h-10 overflow-hidden">
+                                  <span className="text-[11px] text-slate-500 font-mono whitespace-nowrap select-none">
+                                    praondeeuvou.ia.br/?origem=
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={customCampaignTag}
+                                    onChange={(e) => setCustomCampaignTag(e.target.value)}
+                                    placeholder="video_instagram"
+                                    className="flex-1 min-w-0 bg-transparent text-xs text-amber-300 font-mono font-bold focus:outline-none pl-0.5"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => copyCampaignUrl(cleanCustomSlug)}
+                                  className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition-colors cursor-pointer shrink-0"
+                                >
+                                  {copiedCampaignLink === cleanCustomSlug ? (
+                                    <>
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>Link Copiado!</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3.5 h-3.5" />
+                                      <span>Copiar Link</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Gráfico de Barras Vertical para o Histórico de Consultas (CSS Puro) */}
                       <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800">

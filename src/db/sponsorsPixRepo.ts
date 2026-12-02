@@ -3,6 +3,7 @@ import { db } from './index.ts';
 import {
   configuracoesPix,
   estatisticasConsultas,
+  estatisticasOrigens,
   pagamentosPix,
   patrocinadores,
 } from './schema.ts';
@@ -382,9 +383,83 @@ export async function getEstatisticasPg() {
   }
 }
 
+export function sanitizeOrigemSlug(raw?: string | null): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+
+  if (!cleaned) return 'direto';
+  if (cleaned === 'ig' || cleaned === 'insta') return 'instagram';
+  if (cleaned === 'fb' || cleaned === 'face') return 'facebook';
+  if (cleaned === 'wpp' || cleaned === 'zap' || cleaned === 'wa') return 'whatsapp';
+  if (cleaned === 'yt') return 'youtube';
+  return cleaned;
+}
+
+export async function registrarOrigemAcessoPg(
+  ano: number,
+  mes: number,
+  rawOrigem?: string | null
+): Promise<{ origem: string; total_acessos: number }> {
+  const origem = sanitizeOrigemSlug(rawOrigem);
+  const nowIso = new Date().toISOString();
+  try {
+    const [row] = await db
+      .insert(estatisticasOrigens)
+      .values({
+        ano,
+        mes,
+        origem,
+        total_acessos: 1,
+        ultimo_acesso: nowIso,
+      })
+      .onConflictDoUpdate({
+        target: [estatisticasOrigens.ano, estatisticasOrigens.mes, estatisticasOrigens.origem],
+        set: {
+          total_acessos: sql`${estatisticasOrigens.total_acessos} + 1`,
+          ultimo_acesso: nowIso,
+        },
+      })
+      .returning({
+        origem: estatisticasOrigens.origem,
+        total_acessos: estatisticasOrigens.total_acessos,
+      });
+
+    return {
+      origem: row?.origem ?? origem,
+      total_acessos: row?.total_acessos ?? 1,
+    };
+  } catch (error) {
+    console.error('Database query failed in registrarOrigemAcessoPg:', error);
+    return { origem, total_acessos: 0 };
+  }
+}
+
+export async function getEstatisticasOrigensPg() {
+  try {
+    return await db
+      .select()
+      .from(estatisticasOrigens)
+      .orderBy(
+        desc(estatisticasOrigens.ano),
+        desc(estatisticasOrigens.mes),
+        desc(estatisticasOrigens.total_acessos)
+      );
+  } catch (error) {
+    console.error('Database query failed in getEstatisticasOrigensPg:', error);
+    return [];
+  }
+}
+
 export async function clearEstatisticasPg() {
   try {
     const deleted = await db.delete(estatisticasConsultas).returning();
+    await db.delete(estatisticasOrigens).catch(() => {});
     return deleted.length;
   } catch (error) {
     console.error('Database query failed in clearEstatisticasPg:', error);
